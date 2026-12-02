@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f7fa">
+  <title>Network traffic</title>
+  <link rel="stylesheet" href="dashboard.css">
+  <script defer src="dashboard.js"></script>
+</head>
+<body>
+  <main>
+    <header class="masthead">
+      <h1>Network traffic</h1>
+      <div class="mode-group" aria-label="Record range" role="group">
+        <button data-mode="latest" aria-pressed="true">Latest 100</button>
+        <button data-mode="all" aria-pressed="false">All records</button>
+      </div>
+    </header>
+
+    <section class="panel" aria-labelledby="daily-title">
+      <header class="panel-head">
+        <div><h2 id="daily-title">Daily traffic</h2><p id="daily-range" class="sub" aria-live="polite"></p></div>
+        <div class="legend"><span class="tx">Sent (TX)</span><span class="rx">Received (RX)</span></div>
+      </header>
+      <div id="history-tools" class="toolbar" hidden>
+        <div id="periods" class="periods" role="group" aria-label="Time window">
+          <button data-period="week">1 week</button><button data-period="1">1 month</button>
+          <button data-period="3">3 months</button><button data-period="6">6 months</button>
+          <button data-period="12">1 year</button><button data-period="all">All time</button>
+        </div>
+        <div class="pager">
+          <button id="older" aria-label="Previous period" title="Previous period">←</button>
+          <button id="newer" aria-label="Next period" title="Next period">→</button>
+        </div>
+      </div>
+      <div class="chart" id="daily-chart">
+        <canvas tabindex="0" role="img" aria-label="Daily traffic in MiB. Use the arrow keys to browse, Shift and arrows to select a range, Enter for hourly details, and Escape to clear."></canvas>
+        <output class="tip" hidden></output>
+        <p class="brush-hint">Click a day for hourly details. Drag across days to total their traffic.</p>
+        <div class="selection" hidden>
+          <div class="selection-head"><strong class="range-label"></strong><button class="clear-range" type="button">Clear selection</button></div>
+          <dl><div><dt>Sent (TX)</dt><dd class="sum-tx"></dd></div><div><dt>Received (RX)</dt><dd class="sum-rx"></dd></div><div><dt>Combined</dt><dd class="sum-total"></dd></div></dl>
+          <p class="coverage"></p>
+        </div>
+      </div>
+      <div class="notice" id="daily-status" role="status"></div>
+      <footer id="day-picker" hidden>
+        <label for="day">Hourly details</label>
+        <select id="day"></select>
+      </footer>
+    </section>
+
+    <section class="panel" id="detail" hidden aria-labelledby="hour-title">
+      <header class="panel-head">
+        <div><h2 id="hour-title">Hourly traffic</h2><p id="hour-range" class="sub"></p></div>
+        <div class="legend"><span class="tx">Sent (TX)</span><span class="rx">Received (RX)</span></div>
+      </header>
+      <div class="chart" id="hour-chart">
+        <canvas tabindex="0" role="img" aria-label="Hourly traffic in MiB, shown in UTC. Use the arrow keys to browse, Shift and arrows to select a range, and Escape to clear."></canvas>
+        <output class="tip" hidden></output>
+        <p class="brush-hint">Drag across samples to total their traffic.</p>
+        <div class="selection" hidden>
+          <div class="selection-head"><strong class="range-label"></strong><button class="clear-range" type="button">Clear selection</button></div>
+          <dl><div><dt>Sent (TX)</dt><dd class="sum-tx"></dd></div><div><dt>Received (RX)</dt><dd class="sum-rx"></dd></div><div><dt>Combined</dt><dd class="sum-total"></dd></div></dl>
+          <p class="coverage"></p>
+        </div>
+      </div>
+      <div class="notice" id="hour-status" role="status"></div>
+      <footer><a id="raw-link" target="_blank" rel="noopener noreferrer">View raw log ↗</a><button id="close-detail">Close details</button></footer>
+    </section>
+
+    <p class="latest-note" id="latest-note" role="status" aria-live="polite"></p>
+  </main>
+</body>
+</html>
