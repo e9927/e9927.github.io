@@ -3,13 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f5f7fa">
+  <meta name="theme-color" content="#0f1722" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f5f7fa" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0f1722">
   <title>Network traffic</title>
   <link rel="stylesheet" href="dashboard.css">
   <script defer src="dashboard.js"></script>
 </head>
 <body>
   <main>
+    <section class="ip-probe" aria-label="Visitor IP">
+      <div class="ip-row" aria-live="polite">
+        <span class="ip-tag">Your IP</span>
+        <code class="ip-addr" id="ip-value">Loading…</code>
+        <span class="ip-meta" id="ip-meta" hidden></span>
+        <span class="ip-via" id="ip-via" hidden></span>
+      </div>
+      <button class="ip-refresh" id="ip-refresh" type="button" aria-label="Refresh IP check" title="Refresh IP check">↻</button>
+    </section>
     <header class="masthead">
       <h1>Network traffic</h1>
       <div class="mode-group" aria-label="Record range" role="group">

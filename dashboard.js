@@ -1,7 +1,6 @@
 "use strict";
 
 const rawBase = "https://gist.githubusercontent.com/e9927/c15e064b037d02be8b85fa0f5bf7f5c9/raw/";
-const latestGistApiUrl = "https://api.github.com/gists/9e781135392bf6738cea717cac214110";
 const latestNoteUrl = "https://gist.githubusercontent.com/e9927/9e781135392bf6738cea717cac214110/raw/latest.log";
 const DAY = 86400000;
 const HOUR = 3600000;
@@ -313,7 +312,7 @@ class TrafficChart {
     const base = 10 ** Math.floor(Math.log10((max || 1) / 4));
     const step = [1, 2, 2.5, 5, 10].find(n => n * base >= max / 4) * base;
     const ceiling = Math.max(step, Math.ceil(max / step) * step);
-    const left = Math.ceil(ctx.measureText(numbers.format(ceiling)).width) + 15;
+    const left = Math.ceil(Math.max(ctx.measureText(numbers.format(ceiling)).width, ctx.measureText("MiB").width)) + 15;
     const right = w - 13, top = 28, bottom = h - 33;
     this.plot = { left, right, top, bottom };
     const x = t => left + (right - left) * (t - this.first) / (this.last - this.first);
@@ -321,11 +320,21 @@ class TrafficChart {
     const stroke = (x1, y1, x2, y2) => {
       ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
     };
-    ctx.fillStyle = "#53657a";
-    ctx.fillText("MiB", 3, 15);
+    const styles = getComputedStyle(document.documentElement);
+    const cssColor = (name, fallback) => styles.getPropertyValue(name).trim() || fallback;
+    const axisColor = cssColor("--chart-axis", "#98abc0");
+    const gridColor = cssColor("--chart-grid", "rgba(148, 175, 204, 0.16)");
+    const brushFill = cssColor("--chart-brush-fill", "rgba(95, 163, 255, 0.16)");
+    const brushLine = cssColor("--chart-brush-line", "#6b9cd4");
+    const cursorColor = cssColor("--chart-cursor", "#7e98b5");
+    const txColor = cssColor("--tx", "#5fa3ff");
+    const rxColor = cssColor("--rx", "#f08a4b");
+
+    ctx.fillStyle = axisColor;
     ctx.textAlign = "right";
+    ctx.fillText("MiB", left - 8, 16);
     ctx.lineWidth = 1;
-    ctx.strokeStyle = "rgba(71, 97, 121, 0.20)";
+    ctx.strokeStyle = gridColor;
     for (let i = 0; i <= Math.round(ceiling / step); i++) {
       const v = i * step;
       ctx.fillText(numbers.format(v), left - 8, y(v) + 4);
@@ -345,13 +354,13 @@ class TrafficChart {
     if (this.selection) {
       const { start, end } = this.selection;
       const a = x(rows[Math.min(start, end)].t), b = x(rows[Math.max(start, end)].t);
-      ctx.fillStyle = "rgba(36, 83, 132, 0.15)";
+      ctx.fillStyle = brushFill;
       ctx.fillRect(a, top, Math.max(2, b - a), bottom - top);
-      ctx.strokeStyle = "#426c94";
+      ctx.strokeStyle = brushLine;
       stroke(a, top, a, bottom);
       stroke(b, top, b, bottom);
     }
-    for (const [key, color] of [["tx", "#2263c4"], ["rx", "#b95115"]]) {
+    for (const [key, color] of [["tx", txColor], ["rx", rxColor]]) {
       ctx.strokeStyle = ctx.fillStyle = color;
       ctx.lineWidth = 2;
       ctx.setLineDash(key === "rx" ? [6, 3] : []);
@@ -377,7 +386,7 @@ class TrafficChart {
     const row = rows[this.active];
     const px = x(row.t);
     ctx.lineWidth = 1;
-    ctx.strokeStyle = "#61758b";
+    ctx.strokeStyle = cursorColor;
     stroke(px, top, px, bottom);
     const title = this.hourly ? isoDay(row.t) + " " + utcTime(row.t) + "–" + utcTime(row.end) + " UTC" : row.day;
     this.tip.textContent = title + "\nTX  " + showValue(row.tx) + "\nRX  " + showValue(row.rx);
@@ -389,6 +398,15 @@ class TrafficChart {
 
 const daily = new TrafficChart("daily-chart", false, openDay);
 const hourly = new TrafficChart("hour-chart", true);
+const lightScheme = window.matchMedia && window.matchMedia("(prefers-color-scheme: light)");
+if (lightScheme) {
+  const redrawCharts = () => requestAnimationFrame(() => {
+    daily.draw();
+    hourly.draw();
+  });
+  if (lightScheme.addEventListener) lightScheme.addEventListener("change", redrawCharts);
+  else if (lightScheme.addListener) lightScheme.addListener(redrawCharts);
+}
 let mode;
 let period = "all";
 let page = 0;
@@ -475,40 +493,13 @@ async function selectMode(nextMode) {
   }
 }
 
-function formatUtc(iso) {
-  const t = Date.parse(iso);
-  return Number.isFinite(t) ? new Date(t).toISOString().replace("T", " ").slice(0, 19) + " UTC" : "";
-}
-
 async function loadLatestNote() {
   notice("latest-note", "Loading latest status…");
   try {
-    let text = "";
-    let committedAt = "";
-    try {
-      const apiResp = await fetch(latestGistApiUrl, { cache: "no-store" });
-      if (!apiResp.ok) throw new Error("HTTP " + apiResp.status);
-      const gist = await apiResp.json();
-      const file = gist.files && gist.files["latest.log"];
-      if (!file) throw new Error("latest.log not found");
-      if (file.truncated && file.raw_url) {
-        const rawResp = await fetch(file.raw_url, { cache: "no-store" });
-        if (!rawResp.ok) throw new Error("HTTP " + rawResp.status);
-        text = (await rawResp.text()).trim();
-      } else {
-        text = String(file.content || "").trim();
-      }
-      committedAt = formatUtc(gist.history?.[0]?.committed_at || gist.updated_at);
-    } catch {
-      const response = await fetch(latestNoteUrl + "?_=" + Date.now(), { cache: "no-store" });
-      if (!response.ok) throw new Error("HTTP " + response.status);
-      text = (await response.text()).trim();
-    }
-    if (!text) {
-      notice("latest-note", "No latest status yet.");
-      return;
-    }
-    notice("latest-note", committedAt ? text + "\nCommitted: " + committedAt : text);
+    const response = await fetch(latestNoteUrl + "?_=" + Date.now(), { cache: "no-store" });
+    if (!response.ok) throw new Error("HTTP " + response.status);
+    const text = (await response.text()).trim();
+    notice("latest-note", text || "No latest status yet.");
   } catch (error) {
     notice("latest-note", "Could not load latest status (" + error.message + ").", loadLatestNote);
   }
@@ -532,5 +523,123 @@ byId("day").onchange = event => {
   else closeDetail();
 };
 byId("close-detail").onclick = () => { closeDetail(); byId("day").focus(); };
+
+async function fetchWithTimeout(url, asText = false, timeoutMs = 4500) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { signal: controller.signal, cache: "no-store" });
+    if (!res.ok) return null;
+    return asText ? await res.text() : await res.json();
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+const IP_PATTERN = /^(?:\d{1,3}(?:\.\d{1,3}){3}|[0-9a-f:]+)$/i;
+function cleanIp(value) {
+  const text = typeof value === "string" ? value.trim() : "";
+  return IP_PATTERN.test(text) ? text : "";
+}
+
+const IP_ENDPOINTS = [
+  { name: "ipify.org", url: "https://api64.ipify.org?format=json", pick: d => d?.ip },
+  { name: "ip.sb", url: "https://api.ip.sb/jsonip", pick: d => d?.ip },
+  { name: "ipwho.is", url: "https://ipwho.is/?lang=en", pick: d => d?.success === false ? "" : d?.ip },
+  { name: "ipapi.co", url: "https://ipapi.co/json/", pick: d => d?.ip }
+];
+
+function formatGeoMeta({ city, region, country, isp }) {
+  const locationParts = [];
+  for (const part of [city, region, country]) {
+    const clean = typeof part === "string" ? part.trim() : "";
+    if (clean && !locationParts.includes(clean)) locationParts.push(clean);
+  }
+  const cleanIsp = typeof isp === "string" ? isp.trim() : "";
+  return [locationParts.join(", "), cleanIsp].filter(Boolean).join(" · ");
+}
+
+const geoCache = new Map();
+function lookupGeoByIp(ip) {
+  if (!geoCache.has(ip)) {
+    const encoded = encodeURIComponent(ip);
+    const endpoints = [
+      {
+        url: `https://ipwho.is/${encoded}?lang=en`,
+        pick: d => d?.success === false ? null : {
+          city: d?.city, region: d?.region, country: d?.country,
+          isp: d?.connection?.isp || d?.connection?.org
+        }
+      },
+      {
+        url: `https://api.ip.sb/geoip/${encoded}`,
+        pick: d => ({
+          city: d?.city, region: d?.region, country: d?.country,
+          isp: d?.isp || d?.organization
+        })
+      },
+      {
+        url: `https://ipapi.co/${encoded}/json/`,
+        pick: d => d?.error ? null : {
+          city: d?.city, region: d?.region, country: d?.country_name,
+          isp: d?.org
+        }
+      }
+    ];
+    const pending = (async () => {
+      for (const { url, pick } of endpoints) {
+        const data = await fetchWithTimeout(url);
+        const info = data && pick(data);
+        const text = info && formatGeoMeta(info);
+        if (text) return text;
+      }
+      return "";
+    })();
+    geoCache.set(ip, pending);
+  }
+  return geoCache.get(ip);
+}
+
+let probeRunId = 0;
+
+async function runIpProbe() {
+  const runId = ++probeRunId;
+  const valueEl = byId("ip-value");
+  const metaEl = byId("ip-meta");
+  const viaEl = byId("ip-via");
+  if (!valueEl || !metaEl || !viaEl) return;
+
+  valueEl.textContent = "Loading…";
+  metaEl.textContent = "";
+  metaEl.hidden = true;
+  viaEl.textContent = "";
+  viaEl.hidden = true;
+
+  for (const source of IP_ENDPOINTS) {
+    const raw = await fetchWithTimeout(source.url, Boolean(source.text));
+    if (runId !== probeRunId) return;
+    const ip = cleanIp(raw && source.pick(raw));
+    if (!ip) continue;
+
+    valueEl.textContent = ip;
+    viaEl.textContent = "via " + source.name;
+    viaEl.hidden = false;
+
+    lookupGeoByIp(ip).then(text => {
+      if (runId !== probeRunId || !text) return;
+      metaEl.textContent = text;
+      metaEl.hidden = false;
+    });
+    return;
+  }
+
+  if (runId !== probeRunId) return;
+  valueEl.textContent = "Unavailable";
+}
+
+byId("ip-refresh").onclick = runIpProbe;
+runIpProbe();
 selectMode("latest");
 loadLatestNote();
